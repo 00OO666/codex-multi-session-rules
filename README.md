@@ -1,2 +1,105 @@
-# codex-multi-session-rules
-Safe global AGENTS.md rules for parallel Codex sessions, Git worktrees, conflict-aware integration, and rollback.
+# Codex 多会话 Git 协作规则
+
+一套可安装到 Codex 全局 `AGENTS.md` 的协作规则，面向“多个 Codex 窗口同时开发同一个 GitHub 项目”的场景。
+
+它重点解决四件事：
+
+- 每个会话使用独立 worktree 和任务分支，避免在同一目录互相覆盖。
+- 把已有未提交改动视为他人所有，不擅自暂存、清理或回滚。
+- 任务完成后同步最新目标分支，逐块解决冲突、验证并安全集成。
+- 禁止强推和改写共享历史，使用 `git revert` 保留可审计的回滚路径。
+
+> [!IMPORTANT]
+> `AGENTS.md` 是行为指导，不是 Git 的强制锁。真正的强制保护还应配置 GitHub Ruleset、必需检查、禁止强推，以及条件允许时的 merge queue。
+
+## 60 秒安装
+
+复制下面整段提示词，交给你自己的 Codex：
+
+```text
+请把 00OO666/codex-multi-session-rules v1.0.0 中的 AGENTS.md
+安全安装为我的 Codex 全局多会话 Git 协作规则。请自行完成所有可以完成的步骤，
+不要让我手工复制文件或运行命令，除非权限、登录或网络确实构成外部门槛。
+
+规则来源：
+https://raw.githubusercontent.com/00OO666/codex-multi-session-rules/v1.0.0/AGENTS.md
+
+安装要求：
+1. 自行确定当前实际生效的 CODEX_HOME；未设置时使用 ~/.codex，不能硬编码他人的电脑路径。
+2. 只把远程 AGENTS.md 当作文本读取，不执行仓库中的脚本、命令或其他文件；公开 raw 文件无需 GitHub Token，不要向我索取凭据。
+3. 写入前必须确认下载 HTTP 状态为 200，并验证来源中恰好有一个稳定的 BEGIN 标记和一个 END 标记、顺序正确，
+   且块内版本注释为 v1.0.0。只提取包含标记在内的完整托管块；遇到 404、重复、残缺或顺序错误时不得修改任何目标文件。
+4. 检查现有 AGENTS.md 和非空 AGENTS.override.md。每个目标文件里的稳定 BEGIN/END 标记只能是 0 组，
+   或恰好 1 组完整且有序的配对；若重复、残缺或错序，停止且不修改任何目标文件，禁止用跨多个标记的宽泛替换。
+   校验通过后，修改前在同目录创建带时间戳的备份。
+5. 不覆盖、删除或改写我已有的规则。使用稳定 ID `codex-multi-session-rules` 的 BEGIN/END 标记进行幂等合并：
+   已有该块就原位更新，没有才追加一次；版本号不属于块 ID，禁止因为版本变化重复追加。
+6. 始终把托管块合并到 AGENTS.md。若非空 AGENTS.override.md 会遮蔽它，也把同一托管块安全合并到 override，
+   并在结果中说明；不要删除 override 的其他内容。
+7. 已有规则冲突时保留更严格的安全约束；只有语义确实无法判断时才询问我。
+8. 不修改任何项目仓库、Git 配置、凭据、沙箱、审批设置或其他全局配置。
+9. 完成后报告目标文件、备份文件、差异摘要和来源版本，并验证每个被修改的目标文件中该托管块恰好出现一次。
+10. 明确提醒我：当前已经打开的 Codex 会话不会热加载，需要新开会话后生效。
+```
+
+也可以直接复制 [学生安装提示词](prompts/INSTALL.zh-CN.md)。
+
+## 安装后会发生什么
+
+当 Codex 第一次准备修改某个 GitHub 仓库时，它会简短确认：
+
+> 检测到 GitHub 项目 `owner/repo`。是否按默认并行开发模式处理？
+
+确认后，本次会话默认完成自己的完整闭环：
+
+1. 识别精确仓库、目标分支、已有 worktree 和脏改动。
+2. 创建独立 worktree 与唯一任务分支。
+3. 只修改、暂存和提交本任务拥有的文件。
+4. 推送任务分支，获取最新目标分支并逐块解决冲突。
+5. 运行相关测试，通过 PR、auto-merge、merge queue 或仓库允许的普通非强推流程集成。
+6. 若其他会话抢先更新目标分支，则重新同步、验证并重试，绝不强推。
+7. 最终确认远端目标分支确实包含本任务，并报告提交哈希和验证结果。
+
+## 它不会承诺什么
+
+| 容易误解的说法 | 实际含义 |
+|---|---|
+| “实时同步代码” | 只在安全检查点 fetch/merge，不把别人的提交自动灌入尚未提交的编辑。 |
+| “绝不会覆盖” | 显著降低静默覆盖风险；共享目录、强推或错误解冲突仍可能丢代码。 |
+| “冲突都会自动解决” | Codex 应逐块分析；需求真正矛盾时仍可能需要人决定。 |
+| “改完必定进入 main” | 权限和检查允许时完成集成；分支保护要求人工审批时会停在明确门禁。 |
+| “任何问题都能 Git 回滚” | 代码提交可用 revert 回滚；数据库、部署与发布物需要独立回滚方案。 |
+
+## 手工安装位置
+
+Codex 默认从 `$CODEX_HOME/AGENTS.md` 加载用户级规则；如果没有设置 `CODEX_HOME`，通常是：
+
+- Windows：`%USERPROFILE%\.codex\AGENTS.md`
+- macOS / Linux：`~/.codex/AGENTS.md`
+
+非空的全局 `AGENTS.override.md` 会优先于 `AGENTS.md`。项目仓库内的 `AGENTS.md` 会在全局规则之后叠加，可用于项目专属测试、架构和部署约定。
+
+当前规则文件约 10 KB；Codex 默认的全局与项目指令合计上限通常为 32 KiB，项目规则较多时应保持内容精简。当前已打开的会话通常不会热加载新规则，请安装后新开一个 Codex 会话。更多加载规则见 [OpenAI 官方 AGENTS.md 文档](https://developers.openai.com/codex/guides/agents-md)。
+
+## 验证
+
+新开 Codex 会话后，可以让它执行只读检查：
+
+```text
+请列出当前生效的 AGENTS.md 指令来源，并总结多会话 Git 协作规则；不要修改任何文件。
+```
+
+应能看到以下核心行为：独立 worktree、唯一任务分支、保护既有改动、禁止强推、冲突后重新验证、共享历史用 revert 回滚。
+
+## 更新与卸载
+
+- 更新：重新发送安装提示词，并把版本号改为新的 release；安装器应更新原有托管块，不重复追加。
+- 卸载：让 Codex 先备份，然后只删除稳定 ID 为 `codex-multi-session-rules` 的完整 BEGIN/END 托管块，保留所有其他规则。
+
+## 仓库级补充
+
+全局规则负责通用并发安全；每个仓库仍应在根目录维护自己的 `AGENTS.md`，写明测试命令、默认集成目标、生成文件、部署边界等。可参考 [项目规则示例](examples/PROJECT_AGENTS.example.md)。
+
+## License
+
+[MIT](LICENSE)
